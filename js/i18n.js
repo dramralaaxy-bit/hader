@@ -65,7 +65,7 @@ const D = {
 
   // تسجيل الوجه والكاميرا
   "تسجيل بصمة الوجه": "Face enrolment",
-  "سجّل بصمة وشّك": "Enrol your face",
+  "سجّل بصمة الوجه": "Enrol your face",
   "الخطوة دي بتتعمل": "This step is done",
   "مرة واحدة بس": "only once",
   ". بص للكاميرا مباشرة، والتطبيق هيلتقط وشك لوحده في ثواني.": ". Look straight at the camera and the app will capture your face in seconds.",
@@ -73,7 +73,7 @@ const D = {
   "شيل النضارة الشمس أو الكمامة.": "Remove sunglasses or a face mask.",
   "امسك الجوال قدام وشك على مسافة دراع تقريبًا.": "Hold the phone in front of your face at about arm's length.",
   "ابدأ التسجيل": "Start",
-  "تم تسجيل بصمة وشّك بنجاح.": "Your face was enrolled successfully.",
+  "تم تسجيل بصمة الوجه بنجاح.": "Your face was enrolled successfully.",
   "جارٍ تحميل نظام التعرف على الوجه…": "Loading face recognition…",
   "جارٍ تجهيز الكاميرا…": "Preparing the camera…",
   "جارٍ فتح الكاميرا…": "Opening the camera…",

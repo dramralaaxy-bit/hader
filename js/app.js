@@ -293,7 +293,7 @@ async function faceServer(op, descs, type) {
 function renderEnroll() {
   $app.innerHTML = `${header("تسجيل بصمة الوجه")}
   <main class="card narrow">
-    <h1>سجّل بصمة وشّك</h1>
+    <h1>سجّل بصمة الوجه</h1>
     <p>الخطوة دي بتتعمل <b>مرة واحدة بس</b>. بص للكاميرا مباشرة، والتطبيق هيلتقط وشك لوحده في ثواني.</p>
     <ul class="tips"><li>النور يكون قدام وشك مش وراك.</li><li>شيل النضارة الشمس أو الكمامة.</li><li>امسك الجوال قدام وشك على مسافة دراع تقريبًا.</li></ul>
     <button id="start" class="primary big">ابدأ التسجيل</button>
@@ -312,7 +312,7 @@ function renderEnroll() {
       if (!profile.deviceId) profile.deviceId = DEV;
       profile.faceEnrolledAt = true;
       ui.close();
-      toast("تم تسجيل بصمة وشّك بنجاح.", "good");
+      toast("تم تسجيل بصمة الوجه بنجاح.", "good");
       teacherFlow();
     } catch (e) {
       if (!cancelled) { ui.close(); toast(errMsg(e), "bad"); }
