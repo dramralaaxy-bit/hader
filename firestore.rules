@@ -88,6 +88,18 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // مراجعة المدير لكل معلم في كل يوم — للمدير فقط، ولا تلمس البصمات الأصلية
+    match /reviews/{rid} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+        && rid == request.resource.data.uid + '_' + request.resource.data.date
+        && request.resource.data.status in ['valid', 'inSchool', 'partial', 'excused', 'absent']
+        && request.resource.data.note is string && request.resource.data.note.size() <= 300
+        && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.at == request.time;
+      allow delete: if false;
+    }
+
     match /reportRequests/{id} {
       allow read: if isAdmin();
       allow create: if isAdmin() && request.resource.data.done == false && request.resource.data.at == request.time;

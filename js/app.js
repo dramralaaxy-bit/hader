@@ -10,8 +10,8 @@ import {
 import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js";
 
 import { firebaseConfig, VAPID_KEY, ADMIN_UID, FACE_CHECK_URL, RULES, BELL, POLICY_TEXT } from "./config.js?v=12";
-import { riyadh, fmtMin, DAY_NAMES, isWeekend, inStatus, outStatus, summarizeDay, periodNow, approvedLeavesIndex, MAX_LEAVE_MIN } from "./rules.js?v=12";
-import { initI18n } from "./i18n.js?v=11";
+import { riyadh, fmtMin, DAY_NAMES, isWeekend, inStatus, outStatus, summarizeDay, periodNow, approvedLeavesIndex, MAX_LEAVE_MIN, REVIEW_OPTS, applyReview } from "./rules.js?v=13";
+import { initI18n } from "./i18n.js?v=12";
 import { loadFace, captureLive } from "./face.js?v=8";
 
 const app = initializeApp(firebaseConfig);
@@ -553,7 +553,7 @@ async function enableNotifications() {
 // ================= المدير =================
 const LEAVE_TYPES = { late: "تأخير صباحي", early: "انصراف مبكر", absent: "غياب يوم" };
 let adminTab = "today";
-let A = { users: [], today: [], approvals: {}, approvalsList: [], holidays: [], devAlerts: [], leaves: [], decisions: {}, lvIdx: {} };
+let A = { users: [], today: [], approvals: {}, approvalsList: [], holidays: [], devAlerts: [], leaves: [], decisions: {}, lvIdx: {}, reviews: {}, viewDate: null, dayRecs: [], recDays: {}, edits: {} };
 
 function renderAdmin() {
   clearSubs();
@@ -583,6 +583,11 @@ function renderAdmin() {
   unsubs.push(onSnapshot(collection(db, "leaveDecisions"), s => {
     A.decisions = {}; s.docs.forEach(d => { A.decisions[d.id] = d.data(); }); reLv();
   }, () => {}));
+  unsubs.push(onSnapshot(collection(db, "reviews"), s => {
+    A.reviews = {}; s.docs.forEach(d => { A.reviews[d.id] = d.data(); });
+    if (adminTab === "today") paintAdmin();
+  }, () => {}));
+  loadRecDays();
   unsubs.push(onSnapshot(collection(db, "holidays"), s => {
     A.holidays = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.id.localeCompare(b.id));
     if (adminTab === "holidays") paintAdmin();
@@ -611,49 +616,148 @@ function paintAdmin() {
   if (adminTab === "holidays") return paintHolidays();
 }
 
-function dayRows(records, users) {
+function dayRows(records, users, date = riyadh().date) {
   return users.map(u => {
     const recs = records.filter(r => r.uid === u.id);
-    return { u, s: summarizeDay(recs, A.approvals, A.lvIdx[u.id + "|" + riyadh().date]) };
+    return { u, s: applyReview(summarizeDay(recs, A.approvals, A.lvIdx[u.id + "|" + date]), A.reviews[u.id + "_" + date]) };
   });
+}
+
+// أيام العمل اللي فيها بصمات (لحساب الأيام اللي محتاجة مراجعة)
+async function loadRecDays() {
+  try {
+    const snap = await getDocs(collection(db, "attendance"));
+    A.recDays = {};
+    snap.docs.forEach(d => { const x = d.data(); if (x.date) A.recDays[x.date] = true; });
+    if (adminTab === "today") paintAdmin();
+  } catch (e) {}
+}
+
+// أيام العمل من أول يوم فيه بصمات لحد النهارده، وعدد المعلمين اللي لسه ما اتراجعوش
+function pendingReviewDays() {
+  const days = Object.keys(A.recDays).sort();
+  if (!days.length) return [];
+  const today = riyadh().date, out = [];
+  const users = A.users.filter(u => u.active !== false);
+  for (let d = new Date(days[0] + "T00:00:00Z"); d <= new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1)) {
+    const date = d.toISOString().slice(0, 10);
+    if (isWeekend(d.getUTCDay()) || A.holidays.some(h => h.id === date)) continue;
+    const n = users.filter(u => !A.reviews[u.id + "_" + date] && !(u.createdAt && riyadh(tsMs(u.createdAt)).date > date)).length;
+    if (n) out.push({ date, n });
+  }
+  return out;
+}
+
+function addDays(date, n) {
+  const d = new Date(date + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
+}
+
+async function setViewDate(date) {
+  const today = riyadh().date;
+  if (!date || date > today) date = today;
+  A.viewDate = date === today ? null : date;
+  A.edits = {};
+  if (A.viewDate) {
+    try {
+      const snap = await getDocs(query(collection(db, "attendance"), where("date", "==", date)));
+      A.dayRecs = snap.docs.map(d => ({ id: d.id, ...d.data(), ms: tsMs(d.data().at) }));
+    } catch (e) { A.dayRecs = []; toast(errMsg(e), "bad"); }
+  }
+  paintAdmin();
+}
+
+async function saveReview(u, date, status, note) {
+  if (!REVIEW_OPTS[status]) { toast("اختار نتيجة المراجعة الأول.", "bad"); return false; }
+  try {
+    await setDoc(doc(db, "reviews", u.id + "_" + date), { uid: u.id, name: u.name || "", date, status, note: (note || "").trim().slice(0, 300), by: me.email, at: serverTimestamp() });
+    logAdmin("review:" + status, u.id + "_" + date);
+    return true;
+  } catch (e) { toast(errMsg(e), "bad"); return false; }
 }
 
 function paintToday() {
   const now = riyadh();
-  const holiday = A.holidays.find(h => h.id === now.date);
-  const rows = dayRows(A.today, A.users.filter(u => u.active !== false));
-  const count = c => rows.filter(r => r.s.color === c).length;
+  const date = A.viewDate || now.date, isToday = !A.viewDate;
+  const dow = new Date(date + "T00:00:00Z").getUTCDay();
+  const holiday = A.holidays.find(h => h.id === date);
+  const rows = dayRows(isToday ? A.today : A.dayRecs, A.users.filter(u => u.active !== false && !(u.createdAt && riyadh(tsMs(u.createdAt)).date > date)), date);
+  const count = c => rows.filter(r => r.s.finalColor === c).length;
+  const pend = pendingReviewDays();
+  const reviewedN = rows.filter(r => r.s.reviewed).length;
+  const opt = (v, cur) => `<option value="${v}" ${v === cur ? "selected" : ""}>${REVIEW_OPTS[v].label}</option>`;
   adminShell(`
   <section class="card">
-    ${isWeekend(now.dow) || holiday ? `<p class="note">اليوم ${holiday ? `إجازة: ${esc(holiday.name || "")}` : "إجازة نهاية الأسبوع"}.</p>` : ""}
-    ${A.devAlerts.length ? `<div class="alertbox"><b>⚠️ دخول من جهاز مختلف اليوم</b><ul>${A.devAlerts.map(a => `<li>${esc(a.name)} — ${esc(a.device || "")} — ${a.ms ? riyadh(a.ms).hhmm : ""}</li>`).join("")}</ul></div>` : ""}
+    <div class="row daynav">
+      <button class="secondary small" id="dPrev">◀ اليوم السابق</button>
+      <input type="date" id="dPick" value="${date}" max="${now.date}">
+      <button class="secondary small" id="dNext" ${isToday ? "disabled" : ""}>اليوم التالي ▶</button>
+      ${isToday ? "" : `<button class="primary small" id="dToday">رجوع للنهارده</button>`}
+    </div>
+    <h2>${isToday ? "متابعة اليوم" : "مراجعة يوم"} · ${DAY_NAMES[dow]} ${date}</h2>
+    ${isWeekend(dow) || holiday ? `<p class="note">اليوم ده ${holiday ? `إجازة: ${esc(holiday.name || "")}` : "إجازة نهاية الأسبوع"}.</p>` : ""}
+    ${isToday && A.devAlerts.length ? `<div class="alertbox"><b>⚠️ دخول من جهاز مختلف اليوم</b><ul>${A.devAlerts.map(a => `<li>${esc(a.name)} — ${esc(a.device || "")} — ${a.ms ? riyadh(a.ms).hhmm : ""}</li>`).join("")}</ul></div>` : ""}
     <div class="kpis">
       <div class="k green"><b>${count("green")}</b><span>حاضر</span></div>
-      <div class="k yellow"><b>${count("yellow")}</b><span>متأخر</span></div>
+      <div class="k yellow"><b>${count("yellow")}</b><span>متأخر / ناقص</span></div>
       <div class="k orange"><b>${count("orange")}</b><span>يحتاج اعتماد</span></div>
       <div class="k red"><b>${count("red")}</b><span>غائب</span></div>
       ${count("blue") ? `<div class="k blue"><b>${count("blue")}</b><span>غياب بإذن</span></div>` : ""}
     </div>
-    <table class="tbl big"><thead><tr><th>المعلم</th><th>الحضور</th><th>الانصراف</th><th>الحالة</th></tr></thead><tbody>
-    ${rows.map(({ u, s }) => `<tr><td><b>${esc(u.name)}</b><br><small>${esc(u.subject || "")}</small></td>
-      <td>${s.in ? `${s.in.time}${s.in.method === "pending" ? " *" : ""}` : "—"}${A.today.some(r => r.uid === u.id && r.otherDevice) ? `<br><span class="badge orange">⚠️ جهاز مختلف</span>` : ""}</td>
+    <p class="hint">تمت مراجعة ${reviewedN} من ${rows.length} معلم في اليوم ده.</p>
+    <table class="tbl big"><thead><tr><th>المعلم</th><th>الحضور</th><th>الانصراف</th><th>حالة البصمة</th><th>مراجعة المدير</th></tr></thead><tbody>
+    ${rows.map(({ u, s }) => { const rv = s.review || {}; const ed = A.edits[u.id] || {}; const st = ed.status ?? rv.status ?? ""; const nt = ed.note ?? rv.note ?? "";
+      const recs = (isToday ? A.today : A.dayRecs);
+      return `<tr><td><b>${esc(u.name)}</b><br><small>${esc(u.subject || "")}</small></td>
+      <td>${s.in ? `${s.in.time}${s.in.method === "pending" ? " *" : ""}` : "—"}${recs.some(r => r.uid === u.id && r.otherDevice) ? `<br><span class="badge orange">⚠️ جهاز مختلف</span>` : ""}</td>
       <td>${s.out ? `${s.out.time}<br><small>${esc(s.out.label)}</small>` : "—"}</td>
-      <td><span class="badge ${s.color}">${esc(s.label)}</span></td></tr>`).join("") || `<tr><td colspan="4" class="muted">مفيش معلمين لسه. ضيفهم من تبويب «المعلمون».</td></tr>`}
+      <td><span class="badge ${s.color}">${esc(s.label)}</span>${s.reviewed && s.final !== s.label ? `<br><small>← <span class="badge ${s.finalColor}">${esc(s.final)}</span></small>` : ""}</td>
+      <td class="rvcell">
+        <select data-rs="${u.id}"><option value="">— اختار —</option>${Object.keys(REVIEW_OPTS).map(v => opt(v, st)).join("")}</select>
+        <input type="text" data-rn="${u.id}" maxlength="300" placeholder="ملاحظة (مثلًا: غاب عن آخر حصتين)" value="${esc(nt)}">
+        <button class="primary small" data-rsave="${u.id}">حفظ</button>
+        ${s.reviewed ? `<small class="c-green">✓ اتراجع</small>` : `<small class="muted">لسه ما اتراجعش</small>`}
+      </td></tr>`; }).join("") || `<tr><td colspan="5" class="muted">مفيش معلمين لسه. ضيفهم من تبويب «المعلمون».</td></tr>`}
     </tbody></table>
-    <p class="hint">* حضور تم اعتماده يدويًا. الصفحة بتتحدث لوحدها.</p>
-    <div class="row">
+    <p class="hint">* حضور تم اعتماده يدويًا. المراجعة ما بتغيّرش البصمات الأصلية، بتتحفظ جنبها وبتظهر في التقارير.</p>
+    ${rows.some(r => !r.s.reviewed) ? `<div class="row"><button id="allValid" class="secondary">اعتماد كل اللي لسه ما اتراجعش «صحيح كما هو»</button></div>` : ""}
+    ${isToday ? `<div class="row">
       <button id="midRep" class="secondary">تقرير حتى الآن</button>
       <button id="endRep" class="primary" ${now.min < RULES.checkoutFrom ? "disabled" : ""}>إرسال تقرير نهاية اليوم للإيميل ${now.min < RULES.checkoutFrom ? "(من 1:30)" : ""}</button>
     </div>
-    <p class="hint">التقرير التلقائي بيوصل إيميلك كل يوم الساعة 2:00 ظهرًا. زرار نهاية اليوم بيبعت التقرير خلال دقيقة.</p>
+    <p class="hint">التقرير التلقائي بيوصل إيميلك كل يوم الساعة 2:00 ظهرًا. زرار نهاية اليوم بيبعت التقرير خلال دقيقة.</p>` : `<div class="row"><button id="dayRep" class="secondary">طباعة تقرير اليوم ده</button></div>`}
+  </section>
+  <section class="card"><h2>أيام محتاجة مراجعة</h2>
+    ${pend.length ? `<div class="chips">${pend.map(p => `<button class="chip ${p.date === date ? "on" : ""}" data-go="${p.date}">${DAY_NAMES[new Date(p.date + "T00:00:00Z").getUTCDay()]} ${p.date} <i>${p.n}</i></button>`).join("")}</div>
+    <p class="hint">الرقم = عدد المعلمين اللي لسه ما اتراجعوش في اليوم ده.</p>` : `<p class="c-green">✓ كل الأيام اتراجعت.</p>`}
   </section>`);
-  document.getElementById("midRep").onclick = () => printReport(now.date, now.date, A.today);
-  document.getElementById("endRep").onclick = async () => {
-    try {
-      await addDoc(collection(db, "reportRequests"), { date: now.date, done: false, by: me.email, at: serverTimestamp() });
-      toast("تمام، التقرير هيوصل إيميلك خلال دقيقة.", "good");
-    } catch (e) { toast(errMsg(e), "bad"); }
+  const $ = id => document.getElementById(id);
+  $("dPrev").onclick = () => setViewDate(addDays(date, -1));
+  $("dNext").onclick = () => setViewDate(addDays(date, 1));
+  $("dPick").onchange = e => setViewDate(e.target.value);
+  if ($("dToday")) $("dToday").onclick = () => setViewDate(now.date);
+  document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => setViewDate(b.dataset.go));
+  document.querySelectorAll("[data-rs]").forEach(el => el.onchange = () => { (A.edits[el.dataset.rs] ||= {}).status = el.value; });
+  document.querySelectorAll("[data-rn]").forEach(el => el.oninput = () => { (A.edits[el.dataset.rn] ||= {}).note = el.value; });
+  document.querySelectorAll("[data-rsave]").forEach(b => b.onclick = async () => {
+    const uid = b.dataset.rsave, u = A.users.find(x => x.id === uid);
+    const st = document.querySelector(`[data-rs="${uid}"]`).value, nt = document.querySelector(`[data-rn="${uid}"]`).value;
+    if (await saveReview(u, date, st, nt)) { delete A.edits[uid]; toast(`اتحفظت مراجعة ${u.name}.`, "good"); }
+  });
+  if ($("allValid")) $("allValid").onclick = async () => {
+    const left = rows.filter(r => !r.s.reviewed);
+    if (!confirmBox(`اعتماد ${left.length} معلم «صحيح كما هو» ليوم ${date}؟`)) return;
+    let ok = 0; for (const r of left) if (await saveReview(r.u, date, "valid", "")) ok++;
+    toast(`اتراجع ${ok} معلم.`, "good");
   };
+  if (isToday) {
+    $("midRep").onclick = () => printReport(now.date, now.date, A.today);
+    $("endRep").onclick = async () => {
+      try {
+        await addDoc(collection(db, "reportRequests"), { date: now.date, done: false, by: me.email, at: serverTimestamp() });
+        toast("تمام، التقرير هيوصل إيميلك خلال دقيقة.", "good");
+      } catch (e) { toast(errMsg(e), "bad"); }
+    };
+  } else $("dayRep").onclick = () => printReport(date, date, A.dayRecs);
 }
 
 async function paintApprovals() {
@@ -717,8 +821,8 @@ function paintReports() {
   document.getElementById("rshow").onclick = async () => { const { f, t, recs } = await load(); printReport(f, t, recs); };
   document.getElementById("rcsv").onclick = async () => {
     const { f, t, recs } = await load();
-    const rows = [["التاريخ", "اليوم", "المعلم", "المادة", "وقت الحضور", "حالة الحضور", "دقائق التأخير", "وقت الانصراف", "حالة الانصراف", "دقائق ناقصة", "ملاحظة"]];
-    reportGrid(f, t, recs).forEach(r => rows.push([r.date, r.day, r.u.name, r.u.subject || "", r.s.in?.time || "", r.s.in?.label || r.s.label, r.s.in?.late || "", r.s.out?.time || "", r.s.out?.label || "", r.s.out?.short || "", r.holiday || ""]));
+    const rows = [["التاريخ", "اليوم", "المعلم", "المادة", "وقت الحضور", "حالة الحضور", "دقائق التأخير", "وقت الانصراف", "حالة الانصراف", "دقائق ناقصة", "إجازة", "مراجعة المدير", "الحالة النهائية", "ملاحظة المدير"]];
+    reportGrid(f, t, recs).forEach(r => rows.push([r.date, r.day, r.u.name, r.u.subject || "", r.s.in?.time || "", r.s.in?.label || r.s.label, r.s.in?.late || "", r.s.out?.time || "", r.s.out?.label || "", r.s.out?.short || "", r.holiday || "", r.s.reviewed ? REVIEW_OPTS[r.s.review.status].label : "لم تتم المراجعة", r.s.final, r.s.review?.note || ""]));
     const csv = "﻿" + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -734,7 +838,8 @@ function reportGrid(from, to, recs) {
     if (isWeekend(dow)) continue;
     const hol = A.holidays.find(h => h.id === date);
     users.forEach(u => {
-      const s = summarizeDay(recs.filter(r => r.uid === u.id && r.date === date), A.approvals, A.lvIdx[u.id + "|" + date]);
+      if (u.createdAt && riyadh(tsMs(u.createdAt)).date > date) return;
+      const s = applyReview(summarizeDay(recs.filter(r => r.uid === u.id && r.date === date), A.approvals, A.lvIdx[u.id + "|" + date]), A.reviews[u.id + "_" + date]);
       out.push({ date, day: DAY_NAMES[dow], u, s, holiday: hol ? `إجازة: ${hol.name || ""}` : "" });
     });
   }
@@ -746,10 +851,11 @@ function printReport(from, to, recs) {
   openView(`تقرير ${from === to ? from : from + " – " + to}`, `<div class="rep">
   <header class="rephead"><img src="assets/logo.jpg"><div><h1>تقرير حضور وانصراف المعلمين عن بُعد – «حاضر»</h1>
   <div>من ${from} إلى ${to} · وقت الإصدار ${riyadh().date} ${riyadh().hhmm}</div></div></header>
-  <table class="tbl reptbl"><thead><tr><th>التاريخ</th><th>المعلم</th><th>الحضور</th><th>حالة الحضور</th><th>الانصراف</th><th>حالة الانصراف</th></tr></thead><tbody>
-  ${grid.map(r => `<tr class="r-${r.s.color}"><td>${r.day} ${r.date}</td><td>${esc(r.u.name)}</td><td>${r.s.in?.time || "—"}</td>
+  <table class="tbl reptbl"><thead><tr><th>التاريخ</th><th>المعلم</th><th>الحضور</th><th>حالة الحضور</th><th>الانصراف</th><th>حالة الانصراف</th><th>مراجعة المدير</th></tr></thead><tbody>
+  ${grid.map(r => `<tr class="r-${r.s.finalColor}"><td>${r.day} ${r.date}</td><td>${esc(r.u.name)}</td><td>${r.s.in?.time || "—"}</td>
   <td>${r.holiday || esc(r.s.in ? r.s.in.label + (r.s.in.code === "late" ? ` (${r.s.in.late} د)` : "") : r.s.label)}</td>
-  <td>${r.s.out?.time || "—"}</td><td>${r.s.out ? esc(r.s.out.label + (r.s.out.short ? ` (ناقص ${r.s.out.short} د)` : "")) : "لم يسجل انصراف"}</td></tr>`).join("") || `<tr><td colspan="6">مفيش بيانات في الفترة دي.</td></tr>`}
+  <td>${r.s.out?.time || "—"}</td><td>${r.s.out ? esc(r.s.out.label + (r.s.out.short ? ` (ناقص ${r.s.out.short} د)` : "")) : "لم يسجل انصراف"}</td>
+  <td>${r.s.reviewed ? `<b>${esc(r.s.final)}</b>${r.s.review.note ? `<br><small>${esc(r.s.review.note)}</small>` : ""}` : "<small>لم تتم المراجعة</small>"}</td></tr>`).join("") || `<tr><td colspan="7">مفيش بيانات في الفترة دي.</td></tr>`}
   </tbody></table></div>`);
 }
 

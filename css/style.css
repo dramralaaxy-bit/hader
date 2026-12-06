@@ -126,3 +126,13 @@ html[dir="ltr"] .tbl th, html[dir="ltr"] .tbl td { text-align: left; }
 html[dir="ltr"] .tabs i { margin-right: 0; margin-left: 4px; }
 html[dir="ltr"] .alertbox ul { padding-right: 0; padding-left: 20px; }
 .top .lang { min-width: 44px; font-weight: 700; }
+/* مراجعة المدير */
+.daynav { align-items: center; flex-wrap: wrap; gap: 8px; }
+.daynav input[type=date] { width: auto; }
+.rvcell { min-width: 240px; }
+.rvcell select, .rvcell input { width: 100%; margin: 2px 0 4px; font-size: 15px; }
+.rvcell button { margin-inline-end: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border: 1px solid #c9d3e3; background: #fff; border-radius: 20px; padding: 6px 12px; cursor: pointer; font: inherit; }
+.chip.on { background: #13294B; color: #fff; }
+.chip i { font-style: normal; background: #f6c0c0; color: #7a1f2b; border-radius: 10px; padding: 0 7px; margin-inline-start: 4px; }

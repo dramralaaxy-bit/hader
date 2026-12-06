@@ -89,3 +89,19 @@ export function approvedLeavesIndex(leaves, decisions) {
 export function periodNow(min) {
   return BELL.findIndex(([s, e]) => min >= s && min < e);
 }
+
+// ---------- مراجعة المدير لكل يوم (لا تغيّر البصمات الأصلية) ----------
+export const REVIEW_OPTS = {
+  valid:    { label: "صحيح كما هو",               color: null },
+  inSchool: { label: "حضر في المدرسة (يوم حضوري)", color: "green" },
+  partial:  { label: "يوم ناقص (غاب عن حصص)",       color: "yellow" },
+  excused:  { label: "غياب بعذر / مهمة رسمية",      color: "blue" },
+  absent:   { label: "غائب (البصمة غير معتمدة)",    color: "red" }
+};
+
+// يطبّق قرار المراجعة على ملخص اليوم ويرجّع النتيجة النهائية للتقارير
+export function applyReview(s, rv) {
+  if (!rv || !REVIEW_OPTS[rv.status]) return { ...s, final: s.label, finalColor: s.color, reviewed: false };
+  const o = REVIEW_OPTS[rv.status];
+  return { ...s, final: rv.status === "valid" ? s.label : o.label, finalColor: o.color || s.color, reviewed: true, review: rv };
+}
