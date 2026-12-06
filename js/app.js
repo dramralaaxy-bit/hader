@@ -810,6 +810,7 @@ function leaveLetter(l) {
   const dow = new Date(l.date + "T00:00:00Z").getUTCDay();
   const req = l.ms ? riyadh(l.ms) : null;
   const mins = Number(l.minutes) || 0;
+  const D8 = d => `<span dir="ltr">${esc(String(d).split("-").reverse().join("/"))}</span>`;
   let span;
   if (l.type === "absent") span = "غياب يوم كامل";
   else if (l.type === "late") span = `من الساعة ${fmtMin(RULES.onTimeUntil)} إلى الساعة ${fmtMin(l.time ?? (RULES.onTimeUntil + mins))} (${mins} دقيقة)`;
@@ -817,20 +818,20 @@ function leaveLetter(l) {
   openView(`طلب استئذان – ${l.name}`, `<div class="letter">
     <header class="lethead"><img src="assets/logo.jpg" alt=""><div><b>مدارس القيادة العالمية</b><br>قسم البنين · Britus Education</div></header>
     <h1>طلب استئذان</h1>
-    <p class="letdate">التاريخ: ${req ? req.date : esc(l.date)}</p>
+    <p class="letdate">التاريخ: ${D8(req ? req.date : l.date)}</p>
     <p>سعادة مدير قسم البنين / د. عمرو علاء &nbsp;&nbsp; المحترم</p>
     <p>السلام عليكم ورحمة الله وبركاته،</p>
     <p>أتقدّم أنا المعلم/ <b>${esc(l.name)}</b>${u.subject ? `، معلم <b>${esc(u.subject)}</b>` : ""}، بطلب <b>${LEAVE_TYPES[l.type] || esc(l.type)}</b>
-    يوم <b>${DAY_NAMES[dow]}</b> الموافق <b>${esc(l.date)}</b>، ${span}.</p>
+    يوم <b>${DAY_NAMES[dow]}</b> الموافق <b>${D8(l.date)}</b>، ${span}.</p>
     <p>وذلك بسبب: <b>${esc(l.reason || "—")}</b></p>
     <p>شاكرًا لكم حسن تعاونكم.</p>
     <table class="lettbl">
       <tr><th>اسم المعلم</th><td>${esc(l.name)}</td></tr>
       <tr><th>نوع الاستئذان</th><td>${LEAVE_TYPES[l.type] || esc(l.type)}</td></tr>
-      <tr><th>تاريخ الاستئذان</th><td>${DAY_NAMES[dow]} ${esc(l.date)}</td></tr>
+      <tr><th>تاريخ الاستئذان</th><td>${DAY_NAMES[dow]} ${D8(l.date)}</td></tr>
       <tr><th>المدة</th><td>${span}</td></tr>
       <tr><th>السبب</th><td>${esc(l.reason || "—")}</td></tr>
-      <tr><th>وقت تقديم الطلب</th><td>${req ? `${req.date} – ${req.hhmm}` : "—"} (عبر تطبيق «حاضر»)</td></tr>
+      <tr><th>وقت تقديم الطلب</th><td>${req ? `${D8(req.date)} – ${req.hhmm}` : "—"} (عبر تطبيق «حاضر»)</td></tr>
     </table>
     <div class="letsign"><div>مقدّم الطلب<br><b>${esc(l.name)}</b></div><div>التوقيع<br>........................</div></div>
   </div>`);
