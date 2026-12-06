@@ -23,6 +23,21 @@
 <body>
   <div id="app"><main class="card narrow"><p class="center">جارٍ التحميل…</p></main></div>
   <noscript>لازم تفعّل JavaScript عشان «حاضر» يشتغل.</noscript>
-  <script type="module" src="js/app.js?v=14"></script>
+  <script>
+    // تحديث تلقائي: لو فيه نسخة أحدث على السيرفر، الصفحة بتحمّلها لوحدها
+    (function () {
+      var V = "15";
+      function check() {
+        if (document.querySelector(".modal")) return;
+        fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+          if (j && j.v && j.v !== V) location.replace(location.pathname + "?u=" + j.v + location.hash);
+        }).catch(function () {});
+      }
+      check();
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+      setInterval(check, 10 * 60 * 1000);
+    })();
+  </script>
+  <script type="module" src="js/app.js?v=15"></script>
 </body>
 </html>

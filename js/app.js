@@ -11,7 +11,7 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 
 import { firebaseConfig, VAPID_KEY, ADMIN_UID, FACE_CHECK_URL, RULES, BELL, POLICY_TEXT } from "./config.js?v=12";
 import { riyadh, fmtMin, DAY_NAMES, isWeekend, inStatus, outStatus, summarizeDay, periodNow, approvedLeavesIndex, MAX_LEAVE_MIN, REVIEW_OPTS, applyReview } from "./rules.js?v=13";
-import { initI18n } from "./i18n.js?v=12";
+import { initI18n } from "./i18n.js?v=13";
 import { loadFace, captureLive } from "./face.js?v=8";
 
 const app = initializeApp(firebaseConfig);
@@ -720,11 +720,16 @@ function paintToday() {
     </tbody></table>
     <p class="hint">* حضور تم اعتماده يدويًا. المراجعة ما بتغيّرش البصمات الأصلية، بتتحفظ جنبها وبتظهر في التقارير.</p>
     ${rows.some(r => !r.s.reviewed) ? `<div class="row"><button id="allValid" class="secondary">اعتماد كل اللي لسه ما اتراجعش «صحيح كما هو»</button></div>` : ""}
-    ${isToday ? `<div class="row">
-      <button id="midRep" class="secondary">تقرير حتى الآن</button>
-      <button id="endRep" class="primary" ${now.min < RULES.checkoutFrom ? "disabled" : ""}>إرسال تقرير نهاية اليوم للإيميل ${now.min < RULES.checkoutFrom ? "(من 1:30)" : ""}</button>
+    ${isToday ? `<div class="row"><button id="midRep" class="secondary">طباعة تقرير حتى الآن</button></div>` : `<div class="row"><button id="dayRep" class="secondary">طباعة تقرير اليوم ده</button></div>`}
+  </section>
+  <section class="card"><h2>إرسال تقارير على الإيميل</h2>
+    <div class="row">
+      <button class="secondary" data-mail="now">تقرير اليوم الحالي (حتى الآن)</button>
+      <button class="primary" data-mail="end" ${now.min < RULES.checkoutFrom ? "disabled" : ""}>تقرير نهاية اليوم ${now.min < RULES.checkoutFrom ? "(من 1:30)" : ""}</button>
+      <button class="secondary" data-mail="prev">تقرير اليوم السابق</button>
+      <button class="secondary" data-mail="week">تقرير الأسبوع السابق كامل</button>
     </div>
-    <p class="hint">التقرير التلقائي بيوصل إيميلك كل يوم الساعة 2:00 ظهرًا. زرار نهاية اليوم بيبعت التقرير خلال دقيقة.</p>` : `<div class="row"><button id="dayRep" class="secondary">طباعة تقرير اليوم ده</button></div>`}
+    <p class="hint">التقرير بيوصل إيميلك خلال دقيقة، وفيه مراجعاتك وملاحظاتك. «اليوم السابق» = آخر يوم دراسي قبل النهارده، و«الأسبوع السابق» = من الأحد للخميس اللي فاتوا. التقرير التلقائي بيوصل كل يوم الساعة 2:00 ظهرًا.</p>
   </section>
   <section class="card"><h2>أيام محتاجة مراجعة</h2>
     ${pend.length ? `<div class="chips">${pend.map(p => `<button class="chip ${p.date === date ? "on" : ""}" data-go="${p.date}">${DAY_NAMES[new Date(p.date + "T00:00:00Z").getUTCDay()]} ${p.date} <i>${p.n}</i></button>`).join("")}</div>
@@ -749,15 +754,16 @@ function paintToday() {
     let ok = 0; for (const r of left) if (await saveReview(r.u, date, "valid", "")) ok++;
     toast(`اتراجع ${ok} معلم.`, "good");
   };
-  if (isToday) {
-    $("midRep").onclick = () => printReport(now.date, now.date, A.today);
-    $("endRep").onclick = async () => {
-      try {
-        await addDoc(collection(db, "reportRequests"), { date: now.date, done: false, by: me.email, at: serverTimestamp() });
-        toast("تمام، التقرير هيوصل إيميلك خلال دقيقة.", "good");
-      } catch (e) { toast(errMsg(e), "bad"); }
-    };
-  } else $("dayRep").onclick = () => printReport(date, date, A.dayRecs);
+  if (isToday) $("midRep").onclick = () => printReport(now.date, now.date, A.today);
+  else $("dayRep").onclick = () => printReport(date, date, A.dayRecs);
+  document.querySelectorAll("[data-mail]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      await addDoc(collection(db, "reportRequests"), { date: now.date, kind: b.dataset.mail, done: false, by: me.email, at: serverTimestamp() });
+      toast("تمام، التقرير هيوصل إيميلك خلال دقيقة.", "good");
+    } catch (e) { toast(errMsg(e), "bad"); }
+    setTimeout(() => { b.disabled = false; }, 4000);
+  });
 }
 
 async function paintApprovals() {
