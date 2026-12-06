@@ -10,8 +10,8 @@ import {
 import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js";
 
 import { firebaseConfig, VAPID_KEY, ADMIN_UID, FACE_CHECK_URL, RULES, BELL, POLICY_TEXT } from "./config.js?v=12";
-import { riyadh, fmtMin, DAY_NAMES, isWeekend, inStatus, outStatus, summarizeDay, periodNow, approvedLeavesIndex, MAX_LEAVE_MIN, REVIEW_OPTS, applyReview } from "./rules.js?v=13";
-import { initI18n } from "./i18n.js?v=13";
+import { riyadh, fmtMin, DAY_NAMES, isWeekend, inStatus, outStatus, summarizeDay, periodNow, approvedLeavesIndex, MAX_LEAVE_MIN, REVIEW_OPTS, applyReview } from "./rules.js?v=14";
+import { initI18n } from "./i18n.js?v=14";
 import { loadFace, captureLive } from "./face.js?v=8";
 
 const app = initializeApp(firebaseConfig);

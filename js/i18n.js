@@ -325,6 +325,8 @@ const D = {
   "— اختار —": "— Choose —",
   "صحيح كما هو": "Valid as recorded",
   "حضر في المدرسة (يوم حضوري)": "Attended at school (in-person day)",
+  "خلل تقني (يُحتسب حاضر في الموعد)": "Technical issue (counted on time)",
+  "حاضر في الموعد (خلل تقني)": "On time (technical issue)",
   "يوم ناقص (غاب عن حصص)": "Partial day (missed periods)",
   "غياب بعذر / مهمة رسمية": "Excused absence / official duty",
   "غائب (البصمة غير معتمدة)": "Absent (punch not accepted)",

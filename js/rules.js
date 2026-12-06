@@ -94,6 +94,7 @@ export function periodNow(min) {
 export const REVIEW_OPTS = {
   valid:    { label: "صحيح كما هو",               color: null },
   inSchool: { label: "حضر في المدرسة (يوم حضوري)", color: "green" },
+  techIssue:{ label: "خلل تقني (يُحتسب حاضر في الموعد)", color: "green", final: "حاضر في الموعد (خلل تقني)" },
   partial:  { label: "يوم ناقص (غاب عن حصص)",       color: "yellow" },
   excused:  { label: "غياب بعذر / مهمة رسمية",      color: "blue" },
   absent:   { label: "غائب (البصمة غير معتمدة)",    color: "red" }
@@ -103,5 +104,5 @@ export const REVIEW_OPTS = {
 export function applyReview(s, rv) {
   if (!rv || !REVIEW_OPTS[rv.status]) return { ...s, final: s.label, finalColor: s.color, reviewed: false };
   const o = REVIEW_OPTS[rv.status];
-  return { ...s, final: rv.status === "valid" ? s.label : o.label, finalColor: o.color || s.color, reviewed: true, review: rv };
+  return { ...s, final: rv.status === "valid" ? s.label : (o.final || o.label), finalColor: o.color || s.color, reviewed: true, review: rv };
 }

@@ -26,7 +26,7 @@
   <script>
     // تحديث تلقائي: لو فيه نسخة أحدث على السيرفر، الصفحة بتحمّلها لوحدها
     (function () {
-      var V = "15";
+      var V = "16";
       function check() {
         if (document.querySelector(".modal")) return;
         fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
@@ -38,6 +38,6 @@
       setInterval(check, 10 * 60 * 1000);
     })();
   </script>
-  <script type="module" src="js/app.js?v=15"></script>
+  <script type="module" src="js/app.js?v=16"></script>
 </body>
 </html>
