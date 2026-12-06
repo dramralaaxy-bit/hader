@@ -798,9 +798,42 @@ function paintLeaves() {
     <p class="note">لما توافق على استئذان تأخير صباحي، التأخير بيتمسح في حدود مدة الاستئذان (بحد أقصى ساعتين). استئذان الانصراف المبكر بيخلي اليوم مكتمل في حدود مدته، والغياب المعتمد بيظهر «غياب بإذن معتمد».</p>
     ${pend.length ? `<table class="tbl">${head}<tbody>${pend.map(l => row(l, `<button class="primary small" data-lok="${l.id}">موافقة</button> <button class="maroon small" data-lno="${l.id}">رفض</button>`)).join("")}</tbody></table>` : `<p class="muted">مفيش طلبات جديدة.</p>`}</section>
     <section class="card"><h2>طلبات اتردّ عليها</h2>
-    ${done.length ? `<table class="tbl">${head}<tbody>${done.map(l => { const d = A.decisions[l.id]; return row(l, `<span class="${d.decision === "approved" ? "c-green" : "c-red"}">${d.decision === "approved" ? "✓ موافق عليه" : "✗ مرفوض"}</span>`); }).join("")}</tbody></table>` : `<p class="muted">لسه مفيش.</p>`}</section>`);
+    ${done.length ? `<table class="tbl">${head}<tbody>${done.map(l => { const d = A.decisions[l.id]; return row(l, `<span class="${d.decision === "approved" ? "c-green" : "c-red"}">${d.decision === "approved" ? "✓ موافق عليه" : "✗ مرفوض"}</span>${d.decision === "approved" ? `<br><button class="secondary small" data-lpr="${l.id}">🖨 طلب الاستئذان PDF</button>` : ""}`); }).join("")}</tbody></table>` : `<p class="muted">لسه مفيش.</p>`}</section>`);
   document.querySelectorAll("[data-lok]").forEach(b => b.onclick = () => decideLeave(b.dataset.lok, "approved"));
   document.querySelectorAll("[data-lno]").forEach(b => b.onclick = () => decideLeave(b.dataset.lno, "rejected"));
+  document.querySelectorAll("[data-lpr]").forEach(b => b.onclick = () => { const l = A.leaves.find(x => x.id === b.dataset.lpr); if (l) leaveLetter(l); });
+}
+
+// خطاب «طلب استئذان» للطباعة (بدون حالة الموافقة)
+function leaveLetter(l) {
+  const u = A.users.find(x => x.id === l.uid) || {};
+  const dow = new Date(l.date + "T00:00:00Z").getUTCDay();
+  const req = l.ms ? riyadh(l.ms) : null;
+  const mins = Number(l.minutes) || 0;
+  let span;
+  if (l.type === "absent") span = "غياب يوم كامل";
+  else if (l.type === "late") span = `من الساعة ${fmtMin(RULES.onTimeUntil)} إلى الساعة ${fmtMin(l.time ?? (RULES.onTimeUntil + mins))} (${mins} دقيقة)`;
+  else span = `من الساعة ${fmtMin(l.time ?? (RULES.checkoutFrom - mins))} إلى الساعة ${fmtMin(RULES.checkoutFrom)} (${mins} دقيقة)`;
+  openView(`طلب استئذان – ${l.name}`, `<div class="letter">
+    <header class="lethead"><img src="assets/logo.jpg" alt=""><div><b>مدارس القيادة العالمية</b><br>قسم البنين · Britus Education</div></header>
+    <h1>طلب استئذان</h1>
+    <p class="letdate">التاريخ: ${req ? req.date : esc(l.date)}</p>
+    <p>سعادة مدير قسم البنين / د. عمرو علاء &nbsp;&nbsp; المحترم</p>
+    <p>السلام عليكم ورحمة الله وبركاته،</p>
+    <p>أتقدّم أنا المعلم/ <b>${esc(l.name)}</b>${u.subject ? `، معلم <b>${esc(u.subject)}</b>` : ""}، بطلب <b>${LEAVE_TYPES[l.type] || esc(l.type)}</b>
+    يوم <b>${DAY_NAMES[dow]}</b> الموافق <b>${esc(l.date)}</b>، ${span}.</p>
+    <p>وذلك بسبب: <b>${esc(l.reason || "—")}</b></p>
+    <p>شاكرًا لكم حسن تعاونكم.</p>
+    <table class="lettbl">
+      <tr><th>اسم المعلم</th><td>${esc(l.name)}</td></tr>
+      <tr><th>نوع الاستئذان</th><td>${LEAVE_TYPES[l.type] || esc(l.type)}</td></tr>
+      <tr><th>تاريخ الاستئذان</th><td>${DAY_NAMES[dow]} ${esc(l.date)}</td></tr>
+      <tr><th>المدة</th><td>${span}</td></tr>
+      <tr><th>السبب</th><td>${esc(l.reason || "—")}</td></tr>
+      <tr><th>وقت تقديم الطلب</th><td>${req ? `${req.date} – ${req.hhmm}` : "—"} (عبر تطبيق «حاضر»)</td></tr>
+    </table>
+    <div class="letsign"><div>مقدّم الطلب<br><b>${esc(l.name)}</b></div><div>التوقيع<br>........................</div></div>
+  </div>`);
 }
 
 async function decideLeave(id, decision) {
@@ -809,6 +842,7 @@ async function decideLeave(id, decision) {
   try {
     await setDoc(doc(db, "leaveDecisions", id), { leaveId: id, uid: l.uid, name: l.name, date: l.date, type: l.type, minutes: l.minutes || 0, decision, by: me.email, at: serverTimestamp() });
     toast(decision === "approved" ? "تمت الموافقة." : "تم الرفض.", "good");
+    if (decision === "approved") leaveLetter(l);
   } catch (e) { toast(errMsg(e), "bad"); }
 }
 

@@ -136,3 +136,14 @@ html[dir="ltr"] .alertbox ul { padding-right: 0; padding-left: 20px; }
 .chip { border: 1px solid #c9d3e3; background: #fff; border-radius: 20px; padding: 6px 12px; cursor: pointer; font: inherit; }
 .chip.on { background: #13294B; color: #fff; }
 .chip i { font-style: normal; background: #f6c0c0; color: #7a1f2b; border-radius: 10px; padding: 0 7px; margin-inline-start: 4px; }
+/* خطاب طلب الاستئذان */
+.letter { max-width: 760px; margin: 0 auto; font-size: 19px; line-height: 2; color: #13294B; background: #fff; padding: 24px 28px; }
+.lethead { display: flex; align-items: center; gap: 14px; border-bottom: 3px solid var(--maroon); padding-bottom: 10px; font-size: 17px; line-height: 1.5; }
+.lethead img { height: 72px; }
+.letter h1 { text-align: center; font-size: 28px; margin: 18px 0 6px; }
+.letdate { text-align: left; margin: 0 0 10px; }
+.lettbl { width: 100%; border-collapse: collapse; margin: 14px 0 26px; font-size: 17px; line-height: 1.6; }
+.lettbl th, .lettbl td { border: 1px solid #9aa7bd; padding: 8px 12px; text-align: right; vertical-align: top; }
+.lettbl th { background: #eef2f8; width: 30%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.letsign { display: flex; justify-content: space-between; margin-top: 30px; text-align: center; }
+@media print { .letter { padding: 0; font-size: 17px; } @page { size: A4; margin: 16mm; } }
